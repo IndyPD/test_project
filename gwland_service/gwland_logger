@@ -1,0 +1,75 @@
+#!/bin/bash
+### BEGIN INIT INFO
+# Provides:          gwland_logger
+# Required-Start:    $remote_fs $syslog
+# Required-Stop:     $remote_fs $syslog
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Starts the gwland_logger service
+# Description:       Auto-start script for gwland_logger
+### END INIT INFO
+
+ServiceName=gwland_logger
+
+status() {
+    # 실행 중인지 확인
+    # if ps -ef | grep -v grep | grep "/bin/bash /etc/${ServiceName}_script" > /dev/null; then
+    #     echo "$ServiceName is running."
+    #     ps -ef | grep "/bin/bash /etc/${ServiceName}_script"
+    # else
+    #     echo "$ServiceName is NOT running."
+    # fi
+    ps -ef | grep "/bin/bash /etc/${ServiceName}_script"
+    tail -f /tmp/${ServiceName}.log
+}
+
+start() {
+    echo "Starting $ServiceName ..."
+    # screen을 이용해 백그라운드 실행, 로그는 /tmp에 저장
+    /usr/bin/screen -dmS $ServiceName bash -c "sudo /etc/${ServiceName}_script > /tmp/${ServiceName}.log 2>&1"
+    echo "$ServiceName started."
+}
+
+# stop() {
+#     echo "Stopping $ServiceName ..."
+#     # 래퍼 스크립트 종료
+#     ps -ef | grep "/bin/bash /etc/${ServiceName}_script" | awk '{print $2}' | sudo xargs -r kill -9
+    
+#     # 파이썬 프로세스도 확실히 종료 (이름으로 검색)
+#     # 주의: 다른 test.py가 있다면 같이 꺼질 수 있으니 유의
+#     pkill -f "data_logger.py" 
+    
+#     echo "$ServiceName stopped."
+# }
+
+stop() {
+    echo "Stopping $ServiceName ..."
+
+    # [STEP 1] 최상위 관리자 (Screen 세션) 파괴
+    # screen 세션 자체를 종료시키면 그 안의 래퍼 스크립트도 같이 죽습니다.
+    # -X quit: 해당 세션에게 종료 명령 전송
+    screen -S $ServiceName -X quit > /dev/null 2>&1
+    
+    # [STEP 2] 중간 관리자 (래퍼 스크립트) 확인 사살
+    # screen이 죽으면서 같이 죽었겠지만, 혹시 모르니 강제로 죽입니다.
+    # -f: 전체 커맨드 라인에서 이름 검색
+    pkill -9 -f "/etc/${ServiceName}_script" > /dev/null 2>&1
+    
+    # [STEP 3] 실행 스크립트 (run.sh) 종료
+    # run.sh가 sleep 중일 수도 있으니 죽입니다.
+    pkill -9 -f "run.sh" > /dev/null 2>&1
+    
+    # 혹시 data_logger.py라는 이름으로 떠있을 경우를 대비
+    pkill -9 -f "data_logger.py" > /dev/null 2>&1
+    
+    echo "$ServiceName stopped."
+}
+case "$1" in
+    start)   start ;;
+    stop)    stop ;;
+    restart) stop; start ;;
+    status)  status ;;
+    *) echo "Usage: $0 {start|stop|restart|status}" ;;
+esac
+
+exit 0

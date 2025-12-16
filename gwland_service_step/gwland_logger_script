@@ -1,0 +1,68 @@
+
+
+#!/bin/bash
+
+# register_service.sh 에 의해 경로와 파일명이 자동으로 들어갑니다.
+PROJECT_PATH="PROJECT_ROOT_PATH_PLACEHOLDER"
+PYTHON_FILE="PYTHON_FILE_PLACEHOLDER"
+CHECK_STATUS_FILE="check_robot_status.py"
+
+# ------------------------------------------------------------------
+# [함수 정의] 메인 서비스 로직
+# ------------------------------------------------------------------
+start_service() {
+    echo "[INFO] 메인 로그 서비스를 시작합니다."
+    echo "[INFO] 현재 작업 경로: $(pwd)"
+
+    # 실행 권한 보장
+    if [ -f "./run.sh" ]; then chmod +x ./run.sh; fi
+    if [ -f "./killTasks.sh" ]; then chmod +x ./killTasks.sh; fi
+
+    while true; do
+        # -----------------------------------------------------
+        # [STEP 1] 잔여 프로세스 청소 (재시작 시에도 적용됨)
+        # -----------------------------------------------------
+        # 기존에 돌던게 있다면 확실히 죽이고 시작
+        ./killTasks.sh > /dev/null 2>&1 || true
+        ./update_ips.sh
+        
+        # 프로세스가 정리될 시간을 잠깐 줌 (0.5초)
+        sleep 0.5
+        
+        # -----------------------------------------------------
+        # [STEP 2] 스크립트 실행
+        # -----------------------------------------------------
+        echo "[START] run.sh 스크립트 실행 중..."
+        ./run.sh
+        
+        # -----------------------------------------------------
+        # [STEP 3] 종료 시 대기
+        # -----------------------------------------------------
+        echo "[WARN] 프로세스(run.sh)가 종료되었습니다."
+        echo "[INFO] 3초 후 재시작합니다."
+        sleep 3
+    done
+}
+
+# ------------------------------------------------------------------
+# [메인 실행부]
+# ------------------------------------------------------------------
+echo "--- Service Wrapper Started ---"
+
+# 1. 작업 디렉터리로 이동
+cd "$PROJECT_PATH" || {
+    echo "[FATAL] 경로 이동 실패: $PROJECT_PATH"
+    exit 1
+}
+
+# # 2. 로봇 상태 확인 (최초 1회)
+; echo "[INIT] 로봇 상태 점검 중..."
+; while ! /usr/bin/python3 /home/user/release/GWLAND/gwland_service/check_robot_status.py; do
+;     echo "[WAIT] 로봇이 준비되지 않았습니다. 5초 후 다시 시도합니다..."
+;     sleep 5
+; done
+
+; echo "[SUCCESS] 로봇 준비 완료!"
+
+# 3. 서비스 시작
+start_service

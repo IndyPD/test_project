@@ -1,0 +1,90 @@
+#!/bin/bash
+
+# register_service.sh 에 의해 경로와 파일명이 자동으로 들어갑니다.
+PROJECT_PATH="PROJECT_ROOT_PATH_PLACEHOLDER"
+PYTHON_FILE="PYTHON_FILE_PLACEHOLDER"
+CHECK_STATUS_FILE="check_robot_status.py"
+
+# ------------------------------------------------------------------
+# [함수 정의] 메인 서비스 로직
+# ------------------------------------------------------------------
+start_service() {
+    echo "[INFO] 메인 로그 서비스를 시작합니다."
+    echo "[INFO] 현재 작업 경로: $(pwd)"
+
+    # 실행 권한 보장
+    if [ -f "./run.sh" ]; then chmod +x ./run.sh; fi
+    if [ -f "./killTasks.sh" ]; then chmod +x ./killTasks.sh; fi
+    if [ -f "./update_ips.sh" ]; then chmod +x ./update_ips.sh; fi
+    
+    while true; do
+        # -----------------------------------------------------
+        # [STEP 1] 잔여 프로세스 청소
+        # -----------------------------------------------------
+        echo "[INFO] killTasks.sh 실행 중..."
+        ./killTasks.sh > /dev/null 2>&1 || true
+        
+        # 프로세스가 정리될 시간을 잠깐 줌 (0.5초)
+        sleep 0.5
+        
+        # -----------------------------------------------------
+        # [STEP 2] 스크립트 실행
+        # -----------------------------------------------------
+        echo "[START] run.sh 스크립트 실행 중..."
+        ./run.sh
+        
+        # -----------------------------------------------------
+        # [STEP 3] 종료 시 대기
+        # -----------------------------------------------------
+        echo "[WARN] 프로세스(run.sh)가 종료되었습니다."
+        echo "[INFO] 3초 후 재시작합니다."
+        sleep 3
+    done
+}
+
+# ------------------------------------------------------------------
+# [메인 실행부]
+# ------------------------------------------------------------------
+echo "--- Service Wrapper Started ---"
+
+# 1. 작업 디렉터리로 이동
+cd "$PROJECT_PATH" || {
+    echo "[FATAL] 경로 이동 실패: $PROJECT_PATH"
+    exit 1
+}
+
+echo "[INFO] 작업 디렉토리: $PROJECT_PATH"
+
+# 2. IP 업데이트 먼저 실행 (로봇 체크 이전!)
+echo "[INFO] ========== IP 업데이트 시작 =========="
+if [ -f "./update_ips.sh" ]; then
+    chmod +x ./update_ips.sh
+    ./update_ips.sh 2>&1
+    UPDATE_EXIT=$?
+    echo "[INFO] IP 업데이트 종료 (Exit Code: $UPDATE_EXIT)"
+else
+    echo "[WARN] update_ips.sh 파일을 찾을 수 없습니다."
+fi
+echo "[INFO] ========== IP 업데이트 완료 =========="
+echo ""
+
+# 3. 업데이트된 configs.json 확인
+echo "[INFO] configs.json 확인:"
+if [ -f "configs/configs.json" ]; then
+    cat configs/configs.json
+else
+    echo "[WARN] configs/configs.json 파일이 없습니다!"
+fi
+echo ""
+
+# 4. 로봇 상태 확인 (IP 업데이트 후!)
+echo "[INIT] 로봇 상태 점검 중..."
+while ! /usr/bin/python3 "$PROJECT_PATH/gwland_service/$CHECK_STATUS_FILE"; do
+    echo "[WAIT] 로봇이 준비되지 않았습니다. 5초 후 다시 시도합니다..."
+    sleep 5
+done
+
+echo "[SUCCESS] 로봇 준비 완료!"
+
+# 5. 서비스 시작
+start_service
